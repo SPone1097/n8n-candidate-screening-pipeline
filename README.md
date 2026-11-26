@@ -2,7 +2,7 @@
 
 A small applicant tracking system built in n8n. Candidates apply through a web form, Google Gemini scores each CV against a written rubric, every applicant is logged in a Google Sheet, and the right email goes out based on the score. A recruiter checks every rejection before it is sent, and a weekly report shows how the funnel is performing.
 
-**Demo video:** [Watch the 3-minute demo](ADD_YOUR_VIDEO_LINK_HERE)
+**Demo video:** [Watch the 3-minute demo](https://www.linkedin.com/feed/update/urn:li:activity:7531728598878097408/)
 
 Built by [Shobhit Pise](https://www.linkedin.com/in/shobhit-pise-894884212/) · [Portfolio](https://spone1097.github.io/shobhit-portfolio/index.html)
 
