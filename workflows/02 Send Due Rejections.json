@@ -1,0 +1,529 @@
+{
+  "name": "02 Send Due Rejections",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 02 Send Due Rejections\nEvery 6 hours: finds rows with stage **Reject pending** whose review window has passed and **hold** is not TRUE, sends the rejection, marks the row **Rejected**.\n\n",
+        "height": 240,
+        "width": 640
+      },
+      "id": "bddce3bb-2923-4f31-9104-2e221f775105",
+      "name": "Note 9920c1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "fa860ef7-e5fc-406c-8d9a-14c28f3bd8c2",
+      "name": "Every 6 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        48,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// SETTINGS: use the same values as in the Config node of workflow 01.\nreturn [{\n  json: {\n    companyName: 'Northwind Software GmbH',\n    recruiterName: 'Shobhit Pise',\n    recruiterEmail: 'prajwalpise110@gmail.com',\n  },\n}];\n"
+      },
+      "id": "8793961c-0087-469c-8168-cd7507f64566",
+      "name": "Settings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        256,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1wH4eFtUQREe83jCtRQ1VQixXV-Lhn0WNXFdizKIXLRI",
+          "mode": "list",
+          "cachedResultName": "Recruiting Pipeline",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1wH4eFtUQREe83jCtRQ1VQixXV-Lhn0WNXFdizKIXLRI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Pipeline",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "a4cee376-2c7d-40fb-946c-6ce685cf92e9",
+      "name": "Read Pipeline Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        480,
+        320
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "DsiXuPsF7pmsjlfj",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Picks the rows that should get a rejection email now:\n// stage is \"Reject pending\", the review window has passed, hold is not ticked and nothing was sent yet.\nconst now = Date.now();\nconst out = [];\n\n$input.all().forEach((item, i) => {\n  const r = item.json;\n  const held = r.hold === true || String(r.hold || '').trim().toUpperCase() === 'TRUE';\n  const alreadySent = String(r.rejection_sent || '').trim() !== '';\n  const due = Date.parse(r.rejection_due_at);\n  const email = String(r.email || '').trim();\n\n  if (String(r.stage || '').trim() === 'Reject pending' && !held && !alreadySent && !isNaN(due) && due <= now && email) {\n    out.push({ json: r, pairedItem: { item: i } });\n  }\n});\n\nreturn out;\n"
+      },
+      "id": "79592c21-867c-4d6f-8e57-2634520f1402",
+      "name": "Find Due Rejections",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        704,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "=Your application for {{ $json.role }} at {{ $('Settings').first().json.companyName }}",
+        "message": "=<p>Hi {{ String($json.name).split(' ')[0] }},</p><p>Thank you for your interest in the {{ $json.role }} role at {{ $('Settings').first().json.companyName }} and for the time you spent on your application.</p><p>After reviewing your profile, we have decided to move forward with candidates whose experience is a closer match for this role. We will keep your details for 6 months in case a suitable role opens up, unless you ask us to delete them.</p><p>We wish you every success in your search.</p><p>Best regards,<br>{{ $('Settings').first().json.recruiterName }}<br>{{ $('Settings').first().json.companyName }}</p>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "0a618e31-83e6-44ba-bc36-43e291e70331",
+      "name": "Email: Rejection",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        928,
+        320
+      ],
+      "webhookId": "feecf685-d10a-4a26-b811-360ffeba0d22",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "yfWT3qSERomirpI2",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Runs once per rejection email that was sent and prepares the sheet update.\nconst r = $('Find Due Rejections').item.json;\nconst nowIso = new Date().toISOString();\n\nreturn {\n  json: {\n    candidate_id: String(r.candidate_id),\n    stage: 'Rejected',\n    stage_updated_at: nowIso,\n    rejected_at: nowIso,\n    rejection_sent: nowIso,\n  },\n};\n"
+      },
+      "id": "fac7d722-c995-4209-9fab-32b868f5e71e",
+      "name": "Mark as Rejected",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1136,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1wH4eFtUQREe83jCtRQ1VQixXV-Lhn0WNXFdizKIXLRI",
+          "mode": "list",
+          "cachedResultName": "Recruiting Pipeline",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1wH4eFtUQREe83jCtRQ1VQixXV-Lhn0WNXFdizKIXLRI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Pipeline",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "candidate_id"
+          ],
+          "schema": [
+            {
+              "id": "candidate_id",
+              "displayName": "candidate_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "applied_at",
+              "displayName": "applied_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "role",
+              "displayName": "role",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "cv_link",
+              "displayName": "cv_link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "score",
+              "displayName": "score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "summary",
+              "displayName": "summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "must_haves_met",
+              "displayName": "must_haves_met",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "must_haves_missing",
+              "displayName": "must_haves_missing",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "nice_to_haves_met",
+              "displayName": "nice_to_haves_met",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "red_flags",
+              "displayName": "red_flags",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "notes",
+              "displayName": "notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "stage",
+              "displayName": "stage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "stage_updated_at",
+              "displayName": "stage_updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "screened_at",
+              "displayName": "screened_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "invited_at",
+              "displayName": "invited_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "interviewed_at",
+              "displayName": "interviewed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "offer_at",
+              "displayName": "offer_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "hired_at",
+              "displayName": "hired_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "rejected_at",
+              "displayName": "rejected_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "rejection_due_at",
+              "displayName": "rejection_due_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "hold",
+              "displayName": "hold",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "rejection_sent",
+              "displayName": "rejection_sent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW",
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "id": "2c1d4a88-1ff4-4107-b673-33d86826dff3",
+      "name": "Update Pipeline Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1360,
+        320
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "DsiXuPsF7pmsjlfj",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Every 6 Hours": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Read Pipeline Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Pipeline Sheet": {
+      "main": [
+        [
+          {
+            "node": "Find Due Rejections",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Due Rejections": {
+      "main": [
+        [
+          {
+            "node": "Email: Rejection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email: Rejection": {
+      "main": [
+        [
+          {
+            "node": "Mark as Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark as Rejected": {
+      "main": [
+        [
+          {
+            "node": "Update Pipeline Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "vdyYQA6sUHdthV2C",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "013b2446-3a46-4004-b69b-f44d0cf1a39e",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "6c484ac13226c6a754f504431b5c1a1c624880bda498df64d698a1b37078a6ad"
+  },
+  "nodeGroups": [],
+  "id": "gHG7MHiqx1pDvmOO",
+  "tags": []
+}

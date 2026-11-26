@@ -1,0 +1,83 @@
+{
+  "name": "00 Error Alert",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 00 Error Alert\nEmails you when any workflow that uses this as its error workflow fails.\n\n",
+        "height": 240,
+        "width": 520
+      },
+      "id": "7e14e8a4-fdcd-4117-a578-cedcd69cd70f",
+      "name": "Note 33f52e",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "8a8e7c38-3efd-413b-bcf8-7c71fdb27616",
+      "name": "When Any Workflow Fails",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        48,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "prajwalpise110@gmail.com",
+        "subject": "=n8n error in {{ $json.workflow.name }}",
+        "message": "=<p>The workflow <b>{{ $json.workflow.name }}</b> failed.</p><p><b>Node:</b> {{ $json.execution.lastNodeExecuted }}<br><b>Error:</b> {{ $json.execution.error.message }}</p><p><a href=\"{{ $json.execution.url }}\">Open the failed execution</a></p>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "33bf5b90-4cbd-4df1-a1fb-96d708f7d160",
+      "name": "Email: Error Alert",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        288,
+        320
+      ],
+      "webhookId": "97c5b507-b658-4068-919b-b372ec29b8ee",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "yfWT3qSERomirpI2",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When Any Workflow Fails": {
+      "main": [
+        [
+          {
+            "node": "Email: Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "c1ae0c9e-a2be-4665-9c93-a7d240c14cdf",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "6c484ac13226c6a754f504431b5c1a1c624880bda498df64d698a1b37078a6ad"
+  },
+  "nodeGroups": [],
+  "id": "vdyYQA6sUHdthV2C",
+  "tags": []
+}

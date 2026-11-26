@@ -1,0 +1,193 @@
+{
+  "name": "03 Weekly Pipeline Report",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 03 Weekly Pipeline Report\nEvery Monday at 08:00 (Berlin time): applicants by source, funnel conversion, average days between stages and open reviews, sent to you by email.\n\n",
+        "height": 240,
+        "width": 640
+      },
+      "id": "ebf1b7e4-c5f3-4cd1-94a9-cb771c2e0228",
+      "name": "Note e95b76",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        208,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "47f4e5ab-e8d5-4b62-9141-ef32910fce9f",
+      "name": "Every Monday 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        256,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// SETTINGS: use the same values as in the Config node of workflow 01.\nreturn [{\n  json: {\n    companyName: 'Northwind Software GmbH',\n    recruiterName: 'Shobhit Pise',\n    recruiterEmail: 'prajwalpise110@gmail.com',\n  },\n}];\n"
+      },
+      "id": "5d8b2450-3331-433b-adda-e2d46ee3269a",
+      "name": "Settings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        464,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1wH4eFtUQREe83jCtRQ1VQixXV-Lhn0WNXFdizKIXLRI",
+          "mode": "list",
+          "cachedResultName": "Recruiting Pipeline",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1wH4eFtUQREe83jCtRQ1VQixXV-Lhn0WNXFdizKIXLRI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Pipeline",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": []
+        },
+        "options": {}
+      },
+      "id": "9e16648a-614a-4e3b-b68a-844c18cc2900",
+      "name": "Read Pipeline Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        688,
+        192
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "DsiXuPsF7pmsjlfj",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Builds the weekly pipeline report from every row in the Pipeline sheet.\nconst settings = $('Settings').first().json;\nconst rows = $input.all().map((i) => i.json).filter((r) => r && String(r.candidate_id || '').trim() !== '');\n\nconst DAY = 24 * 3600 * 1000;\nconst now = Date.now();\nconst weekAgo = now - 7 * DAY;\n\n// Accepts ISO text (2026-11-25 or 2026-11-25T10:00:00Z), German dates (25.11.2026) and Sheets serial numbers.\nfunction toTime(v) {\n  if (v === null || v === undefined || v === '') return null;\n  if (typeof v === 'number') return Math.round((v - 25569) * DAY);\n  const s = String(v).trim();\n  const de = s.match(/^(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})(?:[ ,]+(\\d{1,2}):(\\d{2}))?/);\n  if (de) return new Date(+de[3], +de[2] - 1, +de[1], +(de[4] || 0), +(de[5] || 0)).getTime();\n  const t = Date.parse(s);\n  return isNaN(t) ? null : t;\n}\nconst pct = (a, b) => (b ? Math.round((a / b) * 100) + '%' : 'n/a');\nconst avg = (arr) => (arr.length ? arr.reduce((x, y) => x + y, 0) / arr.length : null);\nconst fmt = (n, d = 1) => (n === null ? 'n/a' : n.toFixed(d));\nconst esc = (s) => String(s).replace(/[&<>\"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' }[ch]));\n\n// Funnel: a candidate counts for a stage if that stage's date is filled in.\nconst stages = [\n  ['Applied', 'applied_at'],\n  ['Screened', 'screened_at'],\n  ['Invited', 'invited_at'],\n  ['Interviewed', 'interviewed_at'],\n  ['Offer', 'offer_at'],\n  ['Hired', 'hired_at'],\n];\nconst funnel = stages.map(([label, col]) => [label, rows.filter((r) => toTime(r[col]) !== null).length]);\n\n// Average days between consecutive stages.\nconst gaps = [];\nfor (let k = 0; k < stages.length - 1; k++) {\n  const [fromLabel, fromCol] = stages[k];\n  const [toLabel, toCol] = stages[k + 1];\n  const days = rows\n    .map((r) => [toTime(r[fromCol]), toTime(r[toCol])])\n    .filter(([a, b]) => a !== null && b !== null && b >= a)\n    .map(([a, b]) => (b - a) / DAY);\n  gaps.push([`${fromLabel} to ${toLabel}`, avg(days), days.length]);\n}\n\n// By source.\nconst sources = {};\nfor (const r of rows) {\n  const s = String(r.source || 'Unknown');\n  sources[s] = sources[s] || { week: 0, all: 0, scores: [], invited: 0 };\n  const o = sources[s];\n  o.all++;\n  if ((toTime(r.applied_at) || 0) >= weekAgo) o.week++;\n  const sc = Number(r.score);\n  if (r.score !== '' && !isNaN(sc)) o.scores.push(sc);\n  if (toTime(r.invited_at) !== null) o.invited++;\n}\nconst sourceRows = Object.entries(sources).sort((a, b) => b[1].all - a[1].all);\n\n// Open actions.\nconst review = rows.filter((r) => String(r.stage).trim() === 'Review');\nconst pending = rows.filter((r) => String(r.stage).trim() === 'Reject pending');\nconst held = pending.filter((r) => r.hold === true || String(r.hold).toUpperCase() === 'TRUE');\nconst newThisWeek = rows.filter((r) => (toTime(r.applied_at) || 0) >= weekAgo).length;\n\nconst th = 'style=\"text-align:left;padding:6px 10px;border-bottom:1px solid #ccc;background:#f4f4f4\"';\nconst td = 'style=\"padding:6px 10px;border-bottom:1px solid #eee\"';\nconst table = (head, body) =>\n  `<table style=\"border-collapse:collapse;font-family:Arial,sans-serif;font-size:13px;margin-bottom:18px\">` +\n  `<tr>${head.map((h) => `<th ${th}>${h}</th>`).join('')}</tr>` +\n  body.map((row) => `<tr>${row.map((c) => `<td ${td}>${c}</td>`).join('')}</tr>`).join('') +\n  `</table>`;\n\nlet html = `<div style=\"font-family:Arial,sans-serif;font-size:14px;color:#222\">`;\nhtml += `<h2 style=\"margin:0 0 4px\">Weekly recruiting pipeline report</h2>`;\nhtml += `<p style=\"margin:0 0 16px;color:#666\">${esc(settings.companyName)} · ${new Date(now).toISOString().slice(0, 10)} · ${rows.length} candidates in total, ${newThisWeek} new in the last 7 days</p>`;\n\nhtml += `<h3>Applicants by source</h3>`;\nhtml += table(\n  ['Source', 'Last 7 days', 'All time', 'Avg score', 'Invited rate'],\n  sourceRows.map(([s, o]) => [esc(s), o.week, o.all, fmt(avg(o.scores)), pct(o.invited, o.all)])\n);\n\nhtml += `<h3>Funnel and conversion</h3>`;\nhtml += table(\n  ['Stage', 'Candidates', 'Conversion from previous stage'],\n  funnel.map(([label, n], k) => [label, n, k === 0 ? '' : pct(n, funnel[k - 1][1])])\n);\n\nhtml += `<h3>Average time between stages</h3>`;\nhtml += table(\n  ['Step', 'Avg days', 'Based on'],\n  gaps.map(([label, d, n]) => [label, fmt(d), `${n} candidate${n === 1 ? '' : 's'}`])\n);\n\nhtml += `<h3>Needs your attention</h3>`;\nhtml += `<p>${review.length} candidate(s) waiting for review · ${pending.length} rejection(s) queued (${held.length} on hold)</p>`;\nif (review.length) {\n  html += table(\n    ['Name', 'Role', 'Score', 'Waiting (days)', 'CV'],\n    review.slice(0, 15).map((r) => [\n      esc(r.name),\n      esc(r.role),\n      r.score === '' ? 'n/a' : r.score,\n      fmt(((now - (toTime(r.stage_updated_at) || now)) / DAY)),\n      r.cv_link ? `<a href=\"${esc(r.cv_link)}\">open</a>` : '',\n    ])\n  );\n}\nhtml += `</div>`;\n\nreturn [{\n  json: {\n    subject: `Weekly pipeline report: ${newThisWeek} new applicant(s), ${review.length} to review`,\n    html,\n    total: rows.length,\n  },\n}];\n"
+      },
+      "id": "50274d3d-0396-40b6-af72-440089f9a909",
+      "name": "Build Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        912,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Settings').first().json.recruiterEmail }}",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "fdd13188-34c4-45e4-9bb0-fccf86939609",
+      "name": "Email: Weekly Report",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1136,
+        192
+      ],
+      "webhookId": "fd17d596-2bcb-430e-a990-ab91a823e212",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "yfWT3qSERomirpI2",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Every Monday 08:00": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Read Pipeline Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Pipeline Sheet": {
+      "main": [
+        [
+          {
+            "node": "Build Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Report": {
+      "main": [
+        [
+          {
+            "node": "Email: Weekly Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "vdyYQA6sUHdthV2C",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "3e8476f8-1349-479e-957a-9b38d3d93cdf",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "6c484ac13226c6a754f504431b5c1a1c624880bda498df64d698a1b37078a6ad"
+  },
+  "nodeGroups": [],
+  "id": "wUplExfuOaqBRlcH",
+  "tags": []
+}
